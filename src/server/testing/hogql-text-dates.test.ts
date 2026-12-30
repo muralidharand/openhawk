@@ -219,6 +219,32 @@ describe("dates in a text property, as ClickHouse 26.9 reads them for PostHog", 
   );
 });
 
+describe("parseDateTimeBestEffort", () => {
+  it.effect("reads text as toDateTime does, in the zone it is given", () =>
+    Effect.gen(function* () {
+      const texts = ["2026-12-15T10:20:30.5Z", "2026-12-15", "soon", undefined];
+      for (const [args, midnight] of [
+        ["properties.x", "2026-12-15T05:00:00.000000000Z"],
+        ["properties.x, 'Asia/Tokyo'", "2026-12-14T15:00:00.000000000Z"],
+      ]) {
+        const rows = [
+          ["2026-12-15T10:20:30.500000000Z"],
+          [midnight],
+          [null],
+          [null],
+        ];
+        expect(
+          yield* read(
+            `select parseDateTimeBestEffort(${args}) from events order by uuid`,
+            texts,
+            "America/New_York",
+          ),
+        ).toEqual([rows, rows]);
+      }
+    }),
+  );
+});
+
 describe("using a date from a text property", () => {
   const signedUp = [
     record(1, { x: "2031-06-30T23:30:00-04:00" }),

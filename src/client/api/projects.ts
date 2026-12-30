@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import { Atom } from "effect/reactivity";
 
+import { fromBrowserStorage } from "@/client/lib/browser-storage";
+import { rememberSavedToken } from "@/client/lib/saved-token";
 import { ProjectDetail } from "@/server/api/project-schemas";
 
 import { action, api, query, queryFamily } from "./atoms.ts";
@@ -57,6 +59,7 @@ export const setProjectToken = Atom.family((projectId: number) =>
       ).pipe(
         Effect.tap((detail) =>
           Effect.sync(() => {
+            fromBrowserStorage(rememberSavedToken(projectId, detail.api_token));
             get.set(projectAtom(projectId), detail);
           }),
         ),

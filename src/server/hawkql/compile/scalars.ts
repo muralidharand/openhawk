@@ -280,6 +280,20 @@ const toTimeZone = (args: readonly Lowered[], lowering: Lowering): Lowered => {
   };
 };
 
+const parseDateTimeBestEffort: Spec = {
+  min: 1,
+  max: 2,
+  lower: (args, { state: { env } }) => {
+    const value = need(args, 0);
+    return value.ty.base === "string" || value.ty.base === "null"
+      ? toDateTime(env, value, zoneArg(args, 1))
+      : fail(
+          "type_mismatch",
+          "parseDateTimeBestEffort() takes text; use toDateTime() for other values.",
+        );
+  },
+};
+
 const startSpec = (unit: string, asDate: boolean, max: 1 | 2): Spec => ({
   min: 1,
   max,
@@ -313,6 +327,7 @@ export const SCALAR_SPECS: Readonly<Record<string, Spec>> = {
     lower: (args, lowering) =>
       toDateTime(lowering.state.env, need(args, 0), zoneArg(args, 1)),
   },
+  parseDateTimeBestEffort,
   toTimeZone: { min: 1, max: 2, lower: toTimeZone },
   toStartOfHour: startSpec("hour", false, 1),
   toStartOfDay: startSpec("day", false, 2),

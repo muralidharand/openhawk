@@ -1,9 +1,20 @@
 import { Option, Schema } from "effect";
 
 import { TOP_EVENTS } from "../../event-counts/event-counts.ts";
+import type { Span } from "../../shared/dashboard-ranges.ts";
+import {
+  bucketOf,
+  DATE_FROM,
+  dateFromOf,
+} from "../../shared/dashboard-ranges.ts";
 import { STATUSES } from "./issue-fields.ts";
 import { PersonPropertyFilter } from "./person-filter-schema.ts";
-import { BREAKDOWN_FITS, HogQLQuery, TrendsQuery } from "./request-bodies.ts";
+import {
+  BREAKDOWN_FITS,
+  HogQLQuery,
+  INTERVAL_FITS,
+  TrendsQuery,
+} from "./request-bodies.ts";
 
 const optional = <Value extends Schema.Top>(value: Value) =>
   Schema.optionalKey(Schema.NullOr(value));
@@ -101,7 +112,7 @@ const ErrorTrackingQuery = Schema.Struct({
   orderBy: Schema.Literal("last_seen"),
   orderDirection: Schema.optionalKey(Schema.Literal("DESC")),
   dateRange: Schema.Struct({
-    date_from: Schema.Literals(["-7d", "-30d", "-90d"]),
+    date_from: Schema.Literals(Object.values(DATE_FROM)),
   }),
   volumeResolution: Schema.Int,
   status: Schema.optionalKey(Schema.Literals([...STATUSES, "all"])),
@@ -130,7 +141,7 @@ const { modifiers, ...trendsFields } = TrendsQuery.fields;
 const SavedTrends = Schema.Struct({
   ...trendsFields,
   modifiers: Schema.optionalKey(modifiers),
-}).check(BREAKDOWN_FITS);
+}).check(BREAKDOWN_FITS, INTERVAL_FITS);
 
 const InsightVizNode = Schema.Struct({
   kind: Schema.Literal("InsightVizNode"),
@@ -177,7 +188,7 @@ type TrendsDisplay = (typeof TrendsQuery.Type)["trendsFilter"]["display"];
 
 export const trendsInsight = (
   display: TrendsDisplay,
-  days: number,
+  span: Span,
   event: string | null = null,
 ) =>
   ({
@@ -185,8 +196,8 @@ export const trendsInsight = (
     source: {
       kind: "TrendsQuery",
       series: [{ kind: "EventsNode", event }],
-      dateRange: { date_from: `-${days}d` },
-      interval: "day",
+      dateRange: { date_from: dateFromOf(span) },
+      interval: bucketOf(span),
       trendsFilter: { display },
       ...(display === "ActionsBarValue"
         ? {

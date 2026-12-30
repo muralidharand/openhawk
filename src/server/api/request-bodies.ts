@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 
 import { TOP_EVENTS } from "../../event-counts/event-counts.ts";
-import { RANGES } from "../../shared/dashboard-ranges.ts";
+import { DATE_FROM } from "../../shared/dashboard-ranges.ts";
 import { GRID_COLUMNS, MAX_CELL } from "../../shared/tile-layout.ts";
 import { Json } from "./json-schema.ts";
 import { storable } from "./stored-text.ts";
@@ -9,6 +9,7 @@ import { storable } from "./stored-text.ts";
 const MAX_HASH_LENGTH = 128;
 const MAX_EVENT_LENGTH = 200;
 const MAX_DAYS = 365;
+const MAX_HOURS = 24;
 
 const StoredText = Schema.String.check(storable);
 export const ShortText = Schema.String.check(Schema.isMaxLength(400), storable);
@@ -47,7 +48,7 @@ export const TileUpdate = Schema.Struct({
   deleted: Schema.optionalKey(Schema.Boolean),
 });
 
-const DATES: readonly unknown[] = RANGES.map((days) => `-${days}d`);
+const DATES: readonly unknown[] = Object.values(DATE_FROM);
 
 const isUnset = (value: unknown): boolean =>
   value === null ||
@@ -155,7 +156,7 @@ export const CreateReleaseRequest = Schema.Struct({
   ),
 });
 
-export const SQL_DATE_FROM = /^(?:all|-[1-9]\d{0,3}d)$/u;
+export const SQL_DATE_FROM = /^(?:all|-[1-9]\d{0,3}[dh])$/u;
 
 export const SqlFilters = Schema.Struct({
   dateRange: Schema.optionalKey(
@@ -230,18 +231,26 @@ export const HogQLQuery = Schema.Union([
 
 export type HogQLQuery = typeof HogQLQuery.Type;
 
-interface BrokenDown {
+interface Counted {
   readonly trendsFilter: { readonly display: string };
   readonly breakdownFilter?: unknown;
+  readonly dateRange: { readonly date_from: string };
+  readonly interval: string;
 }
 
 export const BREAKDOWN_FITS = Schema.makeFilter(
-  ({ trendsFilter, breakdownFilter }: BrokenDown) =>
+  ({ trendsFilter, breakdownFilter }: Counted) =>
     (trendsFilter.display === "ActionsBarValue") ===
     (breakdownFilter !== undefined),
   {
     message: "Only ActionsBarValue takes a breakdownFilter, and it needs one.",
   },
+);
+
+export const INTERVAL_FITS = Schema.makeFilter(
+  ({ dateRange, interval }: Counted) =>
+    dateRange.date_from.endsWith("h") === (interval !== "day"),
+  { message: "Hours need an interval of hour or minute. Days need day." },
 );
 
 export const TrendsQuery = Schema.Struct({
@@ -261,17 +270,16 @@ export const TrendsQuery = Schema.Struct({
     date_from: Schema.String.check(
       Schema.makeFilter(
         (from) => {
-          const days = /^-(?<days>[1-9]\d{0,2})d$/u.exec(from)?.groups?.[
-            "days"
-          ];
-          return days !== undefined && Number(days) <= MAX_DAYS;
+          const { count, unit } =
+            /^-(?<count>[1-9]\d{0,2})(?<unit>[dh])$/u.exec(from)?.groups ?? {};
+          return Number(count) <= (unit === "h" ? MAX_HOURS : MAX_DAYS);
         },
-        { message: `date_from must be from -1d to -${MAX_DAYS}d.` },
+        { message: `Use -1d to -${MAX_DAYS}d, or -1h to -${MAX_HOURS}h.` },
       ),
     ),
     explicitDate: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
   }),
-  interval: Schema.Literal("day"),
+  interval: Schema.Literals(["day", "hour", "minute"]),
   modifiers: Schema.optionalKey(
     Schema.Struct({
       convertToProjectTimezone: Schema.optionalKey(
@@ -294,7 +302,7 @@ export const TrendsQuery = Schema.Struct({
       breakdown_hide_other_aggregation: Schema.Literal(true),
     }),
   ),
-}).check(BREAKDOWN_FITS);
+}).check(BREAKDOWN_FITS, INTERVAL_FITS);
 
 const NotSet = Schema.optionalKey(Schema.NullOr(Schema.Literal(false)));
 

@@ -3,6 +3,13 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 // oxlint-disable-next-line import/no-unassigned-import
 import "../everyapp.config.ts";
+import {
+  compareWithReleases,
+  currentMigrations,
+  migrationFiles,
+  releasedMigrations,
+  unsafeMigrations,
+} from "./released-migrations.ts";
 import { ScriptFailure, runCommand, runScript } from "./script-main.ts";
 
 const changes = Effect.fn("changes")(function* changes(cwd: string) {
@@ -22,6 +29,37 @@ runScript(
       if ((yield* changes(root)) !== "") {
         return yield* new ScriptFailure({
           message: "Commit your changes first: a release is packed from HEAD.",
+        });
+      }
+
+      const current = yield* currentMigrations;
+      const releases = yield* releasedMigrations;
+      const { changed, tooEarly, unreleased } = compareWithReleases(
+        releases,
+        current,
+      );
+      if (changed.length > 0) {
+        return yield* new ScriptFailure({
+          message: `Installs already ran ${changed.join(", ")}. Undo the edit and add a new migration.`,
+        });
+      }
+      if (tooEarly.length > 0) {
+        return yield* new ScriptFailure({
+          message: `${tooEarly.join(", ")} is dated before a released migration, so some installs can't update. Delete it and run \`pnpm db:generate\` again.`,
+        });
+      }
+      const unsafe = unsafeMigrations(releases, yield* migrationFiles);
+      if (unsafe.length > 0) {
+        return yield* new ScriptFailure({
+          message: `These could break the version that is still running during an update. See docs/development/README.md.\n${unsafe.join("\n")}`,
+        });
+      }
+      if (unreleased.length > 0) {
+        const added = Object.fromEntries(
+          unreleased.map((name) => [name, current[name]]),
+        );
+        return yield* new ScriptFailure({
+          message: `Add the new migrations to drizzle/releases/migrations.json under this release, and commit:\n${JSON.stringify(added, null, 2)}`,
         });
       }
 

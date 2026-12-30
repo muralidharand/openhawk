@@ -10,17 +10,20 @@ type TrendsSource = Extract<
 const daysOf = ({ dateRange }: TrendsSource) =>
   Number(dateRange.date_from.slice(1, -1));
 
+const isWholeDays = ({ dateRange, interval }: TrendsSource) =>
+  interval === "day" && dateRange.explicitDate !== true;
+
 export const countsByDay = (source: TrendsSource): TrendsSource =>
-  source.dateRange.explicitDate === true
-    ? source
-    : {
+  isWholeDays(source)
+    ? {
         ...source,
         dateRange: {
           ...source.dateRange,
           date_from: `-${daysOf(source) * 2}d`,
         },
         trendsFilter: { display: "ActionsLineGraph" },
-      };
+      }
+    : source;
 
 const totalOf = (rows: PanelState["rows"]) => {
   let total = 0;
@@ -36,7 +39,7 @@ export const numberTrend = (
   createdDay?: string,
 ) => {
   const days = daysOf(source);
-  if (source.dateRange.explicitDate === true) {
+  if (!isWholeDays(source)) {
     return { days, value: totalOf(rows), daily: [], change: undefined };
   }
   const earlier = rows.slice(0, days);

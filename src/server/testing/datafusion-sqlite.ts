@@ -93,7 +93,24 @@ const nullOrder = (sql: string): string =>
       direction === undefined ? match : (DEFAULT_NULLS[direction] ?? match),
   );
 
-export const dataFusionForSqlite = (sql: string): string => {
+const UNION_MEMBER =
+  /'(?:''|[^'])*'|"(?:""|[^"])*"|(?<=(?<later>\bUNION ALL\s*)|(?:^|(?<!\w)\(|\))\s*)\((?=[\s(]*(?:SELECT|WITH)\b)/gu;
+
+const unionMembers = (sql: string): string =>
+  sql.replaceAll(
+    UNION_MEMBER,
+    (match: string, later: string | undefined, index: number) =>
+      match === "(" &&
+      (later !== undefined ||
+        /^\s*(?:UNION ALL|ORDER BY|LIMIT|OFFSET)\b/u.test(
+          sql.slice(closing(sql, index)),
+        ))
+        ? "SELECT * FROM ("
+        : match,
+  );
+
+export const dataFusionForSqlite = (compiled: string): string => {
+  const sql = unionMembers(compiled);
   checkFilteredAggregates(sql);
   return nullOrder(
     subscripts(
@@ -109,7 +126,6 @@ export const dataFusionForSqlite = (sql: string): string => {
     ),
   )
     .replaceAll("CAST('NaN' AS DOUBLE)", "NULL")
-    .replaceAll(/\(SELECT (?<d>\d+) AS "d"\)/gu, 'SELECT $<d> AS "d"')
     .replaceAll(/\bdate_bin\(INTERVAL /gu, "date_bin(")
     .replaceAll(/\blast_value\(/gu, "oh_last_value(")
     .replaceAll(/\barray_agg\(/gu, "json_group_array(")

@@ -360,7 +360,7 @@ test.describe(() => {
     ),
   )((it) => {
     it.effect(
-      "leads a new project with the install command and the snippet, then the recording switch, then one waiting line",
+      "leads a new project with the install command and the snippet, then one waiting line",
       () =>
         Effect.gen(function* run() {
           const { browser } = yield* Browser;
@@ -373,19 +373,16 @@ test.describe(() => {
           yield* page.use(async (ui) => {
             const main = ui.getByRole("main");
             await expect(
-              main.getByRole("heading", { name: "Add OpenHawk to your app" }),
+              main.getByRole("heading", {
+                name: "Do you already have a PostHog project token?",
+              }),
             ).toBeVisible();
             const install = main.getByText("npm install posthog-js");
             const snippet = main.getByText(`posthog.init("${project.token}"`);
-            const recording = main.getByRole("switch", {
-              name: "Session recording",
-            });
             const waiting = main.getByText(/^Waiting for events/u);
             await expect(waiting).toHaveCount(1);
-            await expect(recording).toBeVisible();
             expect(await top(install)).toBeLessThan(await top(snippet));
             expect(await top(snippet)).toBeLessThan(await top(waiting));
-            expect(await top(waiting)).toBeLessThan(await top(recording));
           });
         }),
     );

@@ -37,7 +37,7 @@ const Issues = Schema.Struct({
   results: Schema.Array(Schema.Struct({ name: Schema.String })),
 });
 
-const NO_EVENTS = "Add OpenHawk to your app";
+const NO_EVENTS = "Do you already have a PostHog project token?";
 const NO_ERRORS = "No errors yet";
 const FIRST_EVENT = "First event received.";
 const BEFORE_FIRST_EVENT = [
@@ -104,16 +104,11 @@ test.describe(() => {
                 ui.getByRole("heading", { name: NO_EVENTS }),
               ).toBeVisible();
               await expect(ui.getByRole("main")).toContainText(project.token);
-              await expect(
-                ui.getByRole("switch", { name: "Session recording" }),
-              ).not.toBeChecked();
+              await expect(ui.getByRole("switch")).toHaveCount(0);
               await expect(
                 ui.getByRole("button", { name: "Add chart" }),
               ).toHaveCount(0);
               await expect(ui.getByText("Waiting for events")).toBeVisible();
-              await expect(
-                ui.getByRole("button", { name: "Use it instead" }),
-              ).toBeVisible();
             });
 
             expect((yield* capture(project.token, "$pageview")).status).toBe(
@@ -177,6 +172,9 @@ test.describe(() => {
                 await expect(main.getByRole("search")).toHaveCount(0);
                 await expect(main.getByRole("table")).toHaveCount(0);
                 await expect(main).not.toContainText(project.token);
+                await expect(
+                  main.getByRole("switch", { name: "Session recording" }),
+                ).toHaveCount(name === "Recordings" ? 1 : 0);
                 await main.getByRole("link", { name: "Finish setup" }).click();
                 await expect(ui).toHaveURL(home);
                 await expect(
@@ -233,7 +231,7 @@ test.describe(() => {
   test.layer(Layer.provideMerge(launched, e2eProject("e2e-first-run-off")))(
     (it) => {
       it.effect(
-        "shows capture the project turned off as Off, not waiting",
+        "turns recording on before the first event and shows capture the project turned off as Off",
         () =>
           Effect.gen(function* run() {
             const { page, project, home } = yield* openPage;
@@ -244,12 +242,18 @@ test.describe(() => {
                 autocapture_exceptions_opt_in: false,
               }),
             );
-            yield* page.goto(home);
+            yield* page.goto(`${home}/recordings`);
             yield* page.use(async (ui) => {
-              await expect(ui.getByText("Waiting for events")).toBeVisible();
-              await expect(
-                ui.getByRole("switch", { name: "Session recording" }),
-              ).not.toBeChecked();
+              const recording = ui.getByRole("switch", {
+                name: "Session recording",
+              });
+              await ui.waitForLoadState("networkidle");
+              await expect(recording).not.toBeChecked();
+              await recording.click();
+              await expect(recording).toBeChecked();
+              await expect(recording).toBeEnabled();
+              await ui.reload();
+              await expect(recording).toBeChecked();
             });
             yield* markFirstEvent(project.id);
             yield* page.goto(`${home}/errors`);

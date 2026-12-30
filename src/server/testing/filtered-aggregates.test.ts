@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { loadParser } from "../../cloud/sql/check-query.ts";
 import { checkFilteredAggregates } from "./filtered-aggregates.ts";
 import { record } from "./hogql-values.ts";
-import { runOnStandIn, unionForSqlite } from "./query-stand-in.ts";
+import { runOnStandIn } from "./query-stand-in.ts";
 
 beforeAll(() => loadParser());
 
@@ -60,9 +60,7 @@ describe("a filter on a constant column of an aggregate", () => {
     ],
   ] as const)("%s", ([query, expected]) =>
     Effect.gen(function* test() {
-      const { rows } = yield* runOnStandIn(query, EVENTS, {
-        transform: unionForSqlite,
-      });
+      const { rows } = yield* runOnStandIn(query, EVENTS);
       expect(rows).toEqual(expected);
     }),
   );

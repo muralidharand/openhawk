@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 
 import { api, queryFamily } from "@/client/api/atoms";
 import type { PanelQuery } from "@/client/api/dashboards";
@@ -8,11 +8,14 @@ import type { Api } from "@/client/api/request";
 import { isCut, retryThrottled, rowsOf, runSql } from "@/client/api/sql";
 import type { TrendsResult } from "@/server/api/api-schemas";
 
+import { hoursBefore, hourSpanOf } from "../../shared/dashboard-ranges.ts";
 import { countsByDay } from "./number-trend.ts";
+import { everyTime } from "./templates.ts";
 
 export interface PanelState {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
   readonly truncated: boolean;
+  readonly latest?: string | undefined;
 }
 
 type SourceOf<Kind extends PanelQuery["kind"]> = Extract<
@@ -43,13 +46,24 @@ const runTrends = (projectId: number, source: SourceOf<"InsightVizNode">) =>
           "resolved_date_range" in answer,
       ),
     ),
-    (answer) => complete(trendsRows(answer)),
+    (answer) => ({
+      ...complete(trendsRows(answer)),
+      latest:
+        source.interval === "day" ? undefined : answer.results[0]?.days.at(-1),
+    }),
   );
 
 const paging = ({ limit, offset }: SourceOf<"DataTableNode">) => ({
   ...(limit === undefined ? {} : { limit: String(limit) }),
   ...(offset === undefined ? {} : { offset: String(offset) }),
 });
+
+const exactStart = (dateFrom: string, now: number) => {
+  const span = hourSpanOf(dateFrom);
+  return span === undefined
+    ? dateFrom
+    : new Date(hoursBefore(now, span)).toISOString();
+};
 
 const runList = (projectId: number, source: SourceOf<"DataTableNode">) => {
   const params = { project_id: String(projectId) };
@@ -61,18 +75,20 @@ const runList = (projectId: number, source: SourceOf<"DataTableNode">) => {
       limit = 100,
       offset = 0,
     } = source;
-    return api((client) =>
-      client.projects.queryIssues({
-        params,
-        payload: {
-          status,
-          dateRange,
-          orderBy,
-          filterTestAccounts: false,
-          limit,
-          offset,
-        },
-      }),
+    return Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      api((client) =>
+        client.projects.queryIssues({
+          params,
+          payload: {
+            status,
+            dateRange: { date_from: exactStart(dateRange.date_from, now) },
+            orderBy,
+            filterTestAccounts: false,
+            limit,
+            offset,
+          },
+        }),
+      ),
     ).pipe(
       Effect.map(({ results }) =>
         complete(
@@ -124,7 +140,10 @@ export const runPanel = (
   } = query.source;
   return Effect.map(
     runSql(projectId, text, limit ?? undefined, settings),
-    (result) => ({ rows: rowsOf(result), truncated: isCut(result) }),
+    (result) => ({
+      ...everyTime(query, rowsOf(result), result.last_refresh),
+      truncated: isCut(result),
+    }),
   );
 };
 

@@ -9,15 +9,17 @@ import {
 import type { EventRange } from "@/client/lib/event-range";
 import { rangeText } from "@/client/lib/event-range";
 
+import type { HourSpan } from "../../shared/dashboard-ranges.ts";
+
 interface Picking {
   readonly range: EventRange;
   readonly onPick: (range: EventRange) => void;
 }
 
-const labelOf = (range: EventRange) =>
+const labelOf = (range: EventRange | HourSpan) =>
   range === "all" ? "All time" : rangeText(range).replace("the last", "Last");
 
-export const RangeSelect = <Range extends EventRange>({
+export const RangeSelect = <Range extends EventRange | HourSpan>({
   range,
   ranges,
   align = "start",

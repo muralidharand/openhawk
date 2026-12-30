@@ -17,11 +17,12 @@ import { freshTokens } from "./token-cache.ts";
 export const foldedApi = (
   replays: ReplayStore["Service"],
   symbols?: CaptureSymbols,
+  pagesBefore = 0,
 ) =>
   Effect.gen(function* () {
     const { layer } = yield* TestDatabase;
     resetSentRows();
-    let pages = 0;
+    let pages = pagesBefore;
     const waiting: StreamRecord[] = [];
     const sink = pipelineEventSink(
       { database: layer, tokens: freshTokens() },
@@ -41,9 +42,14 @@ export const foldedApi = (
       });
     const arrived = Effect.sync(() => waiting.splice(0));
     return {
-      call: (path: string, sent: Parameters<typeof databases.call>[1] = {}) =>
-        withIssueArchive(databases.call(path, sent, { sink, replays }), (sql) =>
-          dataFusionForSqlite(hawkqlSyntax(sql)),
+      call: (
+        path: string,
+        sent: Parameters<typeof databases.call>[1] = {},
+        resources: Parameters<typeof databases.call>[2] = {},
+      ) =>
+        withIssueArchive(
+          databases.call(path, sent, { sink, replays, ...resources }),
+          (sql) => dataFusionForSqlite(hawkqlSyntax(sql)),
         ),
       arrived,
       foldPage,

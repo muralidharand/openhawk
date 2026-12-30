@@ -21,6 +21,12 @@ export type TokenProblem =
   | "secret_key"
   | "null_byte";
 
+export const SECRET_KEY_MESSAGE =
+  "This is a secret API key, not a project token. A project token starts with phc_.";
+
+export const isSecretKey = (token: string): boolean =>
+  SECRET_TOKEN_PREFIXES.some((prefix) => token.startsWith(prefix));
+
 const isAscii = matches(Schema.String.check(Schema.isAscii()));
 
 export const tokenProblem = (token: string): TokenProblem | undefined => {
@@ -36,7 +42,7 @@ export const tokenProblem = (token: string): TokenProblem | undefined => {
   if (token.startsWith(PERSONAL_API_KEY_PREFIX)) {
     return "personal_api_key";
   }
-  if (SECRET_TOKEN_PREFIXES.some((prefix) => token.startsWith(prefix))) {
+  if (isSecretKey(token)) {
     return "secret_key";
   }
   return token.includes("\u0000") ? "null_byte" : undefined;

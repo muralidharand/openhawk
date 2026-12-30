@@ -82,7 +82,9 @@ test.describe(() => {
             await expect(ui).toHaveURL(/\/project\/\d+$/u);
             await expect(ui).not.toHaveURL(new RegExp(`/${project.id}$`, "u"));
             await expect(
-              ui.getByRole("heading", { name: "Add OpenHawk to your app" }),
+              ui.getByRole("heading", {
+                name: "Do you already have a PostHog project token?",
+              }),
             ).toBeVisible();
             await expect.poll(() => checks).toBeGreaterThan(2);
           });

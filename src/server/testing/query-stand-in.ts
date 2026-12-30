@@ -27,12 +27,6 @@ export const openStandIn = (
   project: STAND_IN_PROJECT,
 });
 
-export const unionForSqlite = (sql: string) =>
-  sql.replaceAll(
-    /(?<before>(?:IN|FROM|AS) \(|UNION ALL )\(SELECT/gu,
-    "$<before>SELECT * FROM (SELECT",
-  );
-
 export interface StandInRun extends EngineRun {
   readonly transform?: (sql: string) => string;
 }

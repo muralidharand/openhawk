@@ -11,6 +11,7 @@ import type {
 } from "../server/api/recording-order.ts";
 import { Timestamp } from "../server/api/row-schemas.ts";
 import type { QueuedSession } from "../server/storage/replay-erasures.ts";
+import type { Bucket } from "../shared/dashboard-ranges.ts";
 
 export const RecordingRow = Schema.Struct({
   sessionId: Schema.String,
@@ -95,7 +96,9 @@ type Answer<Value> = Effect.Effect<Value, QueryFailure>;
 
 export interface RecordingDays {
   readonly since: string;
+  readonly until?: string;
   readonly clock: Clock;
+  readonly bucket: Bucket;
 }
 
 export class Recordings extends Context.Service<

@@ -57,6 +57,14 @@ describe("the events range a compiled query hands the reader", () => {
       { lower: WEEK },
     ],
     [
+      "SELECT count() FROM events WHERE timestamp >= parseDateTimeBestEffort('2026-12-01T00:00:00Z') AND timestamp < parseDateTimeBestEffortOrNull('2026-12-02T09:00:00+09:00')",
+      { lower: "2026-12-01T00:00:00.000Z", upper: "2026-12-02T00:00:00.000Z" },
+    ],
+    [
+      "SELECT count() FROM events WHERE timestamp >= parseDateTimeBestEffort('2026-12-01', 'Asia/Tokyo')",
+      { lower: "2026-11-30T15:00:00.000Z" },
+    ],
+    [
       "SELECT count() FROM events WHERE timestamp > toDateTime('2026-03-31') - INTERVAL 1 MONTH",
       { lower: "2026-02-28T00:00:00.000Z" },
     ],

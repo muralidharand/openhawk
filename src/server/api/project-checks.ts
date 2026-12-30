@@ -1,6 +1,10 @@
 import { Effect, Option, Predicate } from "effect";
 
-import { MAX_TOKEN_BYTES, tokenProblem } from "../ingest/token-rule.ts";
+import {
+  MAX_TOKEN_BYTES,
+  SECRET_KEY_MESSAGE,
+  tokenProblem,
+} from "../ingest/token-rule.ts";
 import { compileRe2 } from "../lib/re2.ts";
 import type { Check } from "./drf.ts";
 import { fieldError, json, list, objectOrNull, text } from "./drf.ts";
@@ -18,10 +22,7 @@ export const projectToken: Check = (attr, value) =>
     }
     const problem = tokenProblem(token);
     if (problem === "personal_api_key" || problem === "secret_key") {
-      return invalid(
-        attr,
-        "This is a secret API key, not a project token. A project token starts with phc_.",
-      );
+      return invalid(attr, SECRET_KEY_MESSAGE);
     }
     if (problem === "too_long") {
       return invalid(

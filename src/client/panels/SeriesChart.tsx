@@ -23,14 +23,16 @@ import type { ChartSettings } from "@/server/api/insight-query";
 import { isOpen, mark } from "./chart-marks.tsx";
 import type { Drawn, Series } from "./chart-series.ts";
 import { CATEGORY, drawnOf, MAX_SERIES, safeColor } from "./chart-series.ts";
-import { compactNumber, formatNumber, fullDay, shortDay } from "./format.ts";
+import { compactNumber, formatNumber, fullTime, shortTime } from "./format.ts";
 import type { PanelState } from "./run-panel.ts";
 
-const dayTick = (value: string) => shortDay(value, navigator.languages);
-
-const dayLabel = (value: ReactNode, today: string | undefined) =>
+const dayLabel = (
+  value: ReactNode,
+  today: string | undefined,
+  timezone: string | undefined,
+) =>
   typeof value === "string"
-    ? `${fullDay(value, navigator.languages)}${isOpen(value, today) ? " so far" : ""}`
+    ? `${fullTime(value, navigator.languages, timezone)}${isOpen(value, today) ? " so far" : ""}`
     : value;
 
 const NAME_LENGTH = 24;
@@ -147,6 +149,7 @@ export const SeriesChart = ({
   type,
   stacked = false,
   today,
+  timezone,
   bare = false,
 }: {
   readonly settings: ChartSettings;
@@ -154,6 +157,7 @@ export const SeriesChart = ({
   readonly type: "line" | "bar";
   readonly stacked?: boolean;
   readonly today: string | undefined;
+  readonly timezone?: string | undefined;
   readonly bare?: boolean;
 }) => {
   const id = useId();
@@ -275,7 +279,12 @@ export const SeriesChart = ({
                   found.named ? "preserveEnd" : "equidistantPreserveEnd"
                 }
                 minTickGap={type === "line" ? 24 : 8}
-                tickFormatter={found.named ? nameTick : dayTick}
+                tickFormatter={
+                  found.named
+                    ? nameTick
+                    : (value: string) =>
+                        shortTime(value, navigator.languages, timezone)
+                }
                 {...(settings.xAxisLabel === undefined ||
                 settings.xAxisLabel === null
                   ? {}
@@ -298,7 +307,7 @@ export const SeriesChart = ({
                   ? {}
                   : {
                       labelFormatter: (label: ReactNode) =>
-                        dayLabel(label, today),
+                        dayLabel(label, today, timezone),
                     })}
                 valueFormatter={(value, item) =>
                   valueText(series, item.dataKey, value)

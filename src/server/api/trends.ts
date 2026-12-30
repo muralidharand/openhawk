@@ -8,6 +8,8 @@ import type {
   CountRequest,
   EventCountsBy,
 } from "../../event-counts/event-counts.ts";
+import type { Bucket } from "../../shared/dashboard-ranges.ts";
+import { bucketStarts } from "../../shared/dashboard-ranges.ts";
 import { dayOf, localTime, wallAt } from "../hawkql/compile/timezone.ts";
 import { readEvents } from "../storage/basin-reader.ts";
 import { incompleteEvents } from "./basin-events.ts";
@@ -20,6 +22,8 @@ import type { TrendsQuery } from "./request-bodies.ts";
 
 const HOUR_SECONDS = 3600;
 const DAY_MS = 24 * HOUR_SECONDS * 1000;
+
+type CountsBy = EventCountsBy | Bucket;
 
 const moved = (seconds: number) =>
   `"timestamp" ${seconds < 0 ? "-" : "+"} INTERVAL '${String(Math.abs(seconds))} seconds'`;
@@ -42,7 +46,7 @@ const localTimestamp = (clock: CountsClock) => {
 };
 
 export const scopedCountQuery = (
-  by: EventCountsBy,
+  by: CountsBy,
   { since, until, event, clock }: CountRequest,
 ) => {
   const where = `FROM events WHERE timestamp >= CAST(${sqlString(since)} AS TIMESTAMP)${
@@ -56,10 +60,13 @@ export const scopedCountQuery = (
   if (by === "day") {
     return `SELECT CAST(CAST(${localTimestamp(clock)} AS DATE) AS VARCHAR) AS key, count(*) AS n ${where} GROUP BY 1 ORDER BY 1 LIMIT 10000`;
   }
+  if (by === "hour" || by === "minute") {
+    return `SELECT CAST(date_trunc('${by}', timestamp) AS VARCHAR) AS key, count(*) AS n ${where} GROUP BY 1 ORDER BY 1 LIMIT 10000`;
+  }
   return `SELECT 'total' AS key, count(*) AS n ${where}`;
 };
 
-const scopedCounts = (by: EventCountsBy, params: CountRequest) =>
+const scopedCounts = (by: CountsBy, params: CountRequest) =>
   Effect.gen(function* () {
     const { rows } = yield* readEvents(
       params.projectId,
@@ -122,6 +129,18 @@ const dayLabel = (day: string) => {
   return `${date.getUTCDate()}-${MONTHS[date.getUTCMonth()]}-${date.getUTCFullYear()}`;
 };
 
+const timeLabel = (time: string) => {
+  const [day = "", clock] = time.split("T");
+  return clock === undefined
+    ? dayLabel(day)
+    : `${dayLabel(day)} ${clock.slice(0, 5)}`;
+};
+
+const bucketOf = (key: string) =>
+  key.length > "2026-12-28".length
+    ? `${key.slice(0, "2026-12-28T13:00:00".length).replace(" ", "T")}Z`
+    : key;
+
 const microsOf = (at: number) => BigInt(at) * 1000n;
 
 const onWholeHours = ({ seconds, changes }: CountsClock) =>
@@ -152,10 +171,11 @@ const total = (label: string, value: number) => ({
 });
 
 const seriesOf = (
-  by: EventCountsBy,
+  by: CountsBy,
   rows: Rows,
   label: string,
-  days: readonly string[],
+  buckets: readonly string[],
+  zone: string,
 ) => {
   if (by === "event") {
     return rows.map(({ key, count }) => ({
@@ -166,12 +186,13 @@ const seriesOf = (
   if (by === "total") {
     return rows.map(({ count }) => total(label, count));
   }
-  const counts = new Map(rows.map(({ key, count }) => [key, count]));
-  const data = days.map((day) => counts.get(day) ?? 0);
+  const counts = new Map(rows.map(({ key, count }) => [bucketOf(key), count]));
+  const data = buckets.map((bucket) => counts.get(bucket) ?? 0);
+  const days = buckets.map((bucket) => localTime(zone, bucket));
   return [
     {
       data,
-      labels: days.map((day) => dayLabel(day)),
+      labels: days.map((day) => timeLabel(day)),
       days,
       count: data.reduce((sum, count) => sum + count, 0),
       label,
@@ -181,7 +202,13 @@ const seriesOf = (
 };
 
 export const trendsAnswer = (
-  { series: [{ event }], dateRange, trendsFilter, modifiers }: TrendsRequest,
+  {
+    series: [{ event }],
+    dateRange,
+    interval,
+    trendsFilter,
+    modifiers,
+  }: TrendsRequest,
   { caller, projectId, timezone }: ProjectCaller["Service"],
 ) =>
   Effect.gen(function* trendsRequest() {
@@ -191,14 +218,15 @@ export const trendsAnswer = (
     }
     const zone =
       modifiers?.convertToProjectTimezone === false ? "UTC" : timezone;
-    const by = BY_DISPLAY[trendsFilter.display];
+    const shown = BY_DISPLAY[trendsFilter.display];
+    const by = shown === "day" ? interval : shown;
     const now = yield* Clock.currentTimeMillis;
     const reading = { now, timezone: zone };
-    const rolling = dateRange.explicitDate === true;
+    const rolling = dateRange.explicitDate === true || interval !== "day";
     const since = yield* (rolling ? momentOf : startOf)(
       "date_from",
       dateRange.date_from,
-      reading,
+      interval === "day" ? reading : { now, timezone: "UTC" },
     );
     const start = Date.parse(since);
     const until = rolling
@@ -214,7 +242,7 @@ export const trendsAnswer = (
     };
     const hourly = yield* EventCounts;
     const counted =
-      !rolling && onWholeHours(clock)
+      !rolling && by !== "hour" && by !== "minute" && onWholeHours(clock)
         ? yield* inQuerySlot(projectId, hourly.since(by, params))
         : undefined;
     if (Predicate.isTagged(counted, "ProjectUnavailable")) {
@@ -233,7 +261,10 @@ export const trendsAnswer = (
         by,
         rows,
         event ?? "All events",
-        daysBetween(zone, start, today),
+        interval === "day"
+          ? daysBetween(zone, start, today)
+          : bucketStarts(start, now, interval),
+        zone,
       ),
       resolved_date_range: {
         date_from: localTime(zone, since),

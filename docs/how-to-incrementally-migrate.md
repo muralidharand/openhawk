@@ -4,9 +4,9 @@ Run OpenHawk next to PostHog first, then switch when you're ready. OpenHawk forw
 
 ## 1. Use your PostHog token
 
-Do steps 1 and 2 of [Self-hosting OpenHawk](self-hosting.md), then open OpenHawk's **Dashboard**. Select **Use it instead**, paste your PostHog project token and select **Save token**.
+Do steps 1 and 2 of [Self-hosting OpenHawk](self-hosting.md), then open OpenHawk's **Dashboard**. Select **Yes, keep using it**, paste your PostHog project token and select **Save token**.
 
-If you use session replay, turn on **Session recording** too. If you changed privacy settings on PostHog's website, [set them again first](#things-to-know).
+If you use session replay, turn on **Session recording** on the **Recordings** page too. If you changed privacy settings on PostHog's website, [set them again first](#things-to-know).
 
 ## 2. Forward to PostHog
 
@@ -15,6 +15,10 @@ Run this and enter your PostHog host, such as `https://us.i.posthog.com`:
 ```bash
 everyapp secret set FORWARD_TO --app openhawk
 ```
+
+Without EveryApp, [add `FORWARD_TO` to `.env.standalone`](self-hosting-without-everyapp.md#change-a-setting) instead.
+
+The setting covers every project on your install.
 
 ## 3. Point your app at OpenHawk
 
@@ -47,6 +51,8 @@ Remove your feature flags from your app, then stop forwarding:
 ```bash
 everyapp secret unset FORWARD_TO --app openhawk
 ```
+
+Without EveryApp, [remove `FORWARD_TO` from `.env.standalone`](self-hosting-without-everyapp.md#change-a-setting) instead.
 
 ## Things to know
 

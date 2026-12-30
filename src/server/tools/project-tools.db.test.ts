@@ -42,6 +42,8 @@ const VALID: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
 const keys = (value: unknown): readonly string[] =>
   Predicate.isObject(value) ? Object.keys(value) : [];
 
+const recording = (on: boolean) => ({ id: 2, session_recording_opt_in: on });
+
 layer(Layer.merge(adminLayer, sinkLayer), { excludeTestServices: true })(
   "OpenHawk's project tools",
   (it) => {
@@ -77,6 +79,52 @@ layer(Layer.merge(adminLayer, sinkLayer), { excludeTestServices: true })(
             week_start_day: null,
           });
         }),
+    );
+
+    it.effect(
+      "replace a project's token only after a confirmation, and only for admins",
+      () =>
+        Effect.gen(function* test() {
+          const before = yield* answer("project_get", { id: 2 });
+          const change = { id: 2, api_token: "phc_moved_from_posthog" };
+          for (const sent of [
+            change,
+            { ...change, confirm_api_token_change: false },
+          ]) {
+            const warning = yield* refusal("project_settings_update", sent);
+            expect(warning).toContain("ask them to confirm");
+            expect(warning).toContain("forwarding (FORWARD_TO) has to be on");
+          }
+          const confirmed = { ...change, confirm_api_token_change: true };
+          expect(
+            yield* refusal("project_settings_update", confirmed, "member"),
+          ).toContain("Only project admins can modify these settings");
+          expect(yield* answer("project_get", { id: 2 })).toEqual(before);
+          expect(
+            keys(yield* answer("project_settings_update", confirmed)),
+          ).not.toContain("api_token");
+          expect(yield* answer("project_get", { id: 2 })).toMatchObject({
+            api_token: change.api_token,
+          });
+          expect(
+            keys(yield* answer("project_settings_update", change)),
+          ).toContain("name");
+        }),
+    );
+
+    it.effect("turn session recording on", () =>
+      Effect.gen(function* test() {
+        yield* answer("project_settings_update", recording(false));
+        expect(yield* answer("project_get", { id: 2 })).toMatchObject(
+          recording(false),
+        );
+        expect(
+          yield* answer("project_settings_update", recording(true)),
+        ).toMatchObject(recording(true));
+        expect(yield* answer("project_get", { id: 2 })).toMatchObject(
+          recording(true),
+        );
+      }),
     );
 
     it.effect("run SQL in the timezone they set", () =>

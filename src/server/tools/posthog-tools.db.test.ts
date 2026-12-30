@@ -60,6 +60,7 @@ const WITHOUT_PROJECT = new Set([
 const IGNORED = new Set(["client_query_id"]);
 const OWN_INPUTS: Readonly<Record<string, readonly string[]>> = {
   error_tracking_issues_partial_update: ["text_version"],
+  project_settings_update: ["api_token", "confirm_api_token_change"],
 };
 const OWN_OUTPUTS: Readonly<Record<string, readonly string[]>> = {
   query_error_tracking_issue: ["text_version"],

@@ -359,9 +359,9 @@ test.describe(() => {
             await expect(
               ui.getByRole("heading", { name: "Dashboard" }),
             ).toBeVisible();
-            await expect(ui.getByText("Add OpenHawk to your app")).toHaveCount(
-              0,
-            );
+            await expect(
+              ui.getByText("Do you already have a PostHog project token?"),
+            ).toHaveCount(0);
           });
         }),
     );
@@ -377,7 +377,7 @@ test.describe(() => {
           const { page } = yield* openApp("");
           yield* page.use(async (ui) => {
             await expect(
-              ui.getByText("Add OpenHawk to your app"),
+              ui.getByText("Do you already have a PostHog project token?"),
             ).toBeVisible();
             await expect(ui.getByTestId("panel")).toHaveCount(0);
             await expect(

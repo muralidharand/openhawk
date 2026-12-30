@@ -39,6 +39,40 @@ export const shortDay = (value: string, locales: Intl.LocalesArgument) =>
 export const fullDay = (value: string, locales: Intl.LocalesArgument) =>
   dayText(value, locales, { month: "short", day: "numeric", year: "numeric" });
 
+const timeText = (
+  value: string,
+  locales: Intl.LocalesArgument,
+  options: Intl.DateTimeFormatOptions,
+) =>
+  new Date(value).toLocaleString(locales, {
+    ...options,
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+export const shortTime = (
+  value: string,
+  locales: Intl.LocalesArgument,
+  timeZone?: string,
+) =>
+  timeZone !== undefined && MOMENT.test(value)
+    ? timeText(value, locales, { timeZone })
+    : shortDay(value, locales);
+
+export const fullTime = (
+  value: string,
+  locales: Intl.LocalesArgument,
+  timeZone?: string,
+) =>
+  timeZone !== undefined && MOMENT.test(value)
+    ? timeText(value, locales, {
+        month: "short",
+        day: "numeric",
+        timeZone,
+        timeZoneName: "short",
+      })
+    : fullDay(value, locales);
+
 export const momentText = (value: unknown): string | undefined => {
   if (typeof value !== "string" || !MOMENT.test(value)) {
     return undefined;

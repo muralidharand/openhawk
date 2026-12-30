@@ -161,11 +161,13 @@ export const PanelChart = ({
   query,
   rows,
   today,
+  timezone,
   createdDay,
 }: {
   readonly query: PanelQuery;
   readonly rows: Rows;
   readonly today: string | undefined;
+  readonly timezone: string | undefined;
   readonly createdDay: string | undefined;
 }) => {
   if (rows.length === 0) {
@@ -187,10 +189,11 @@ export const PanelChart = ({
     );
   }
   if (query.kind === "InsightVizNode") {
-    const { display } = query.source.trendsFilter;
+    const { source } = query;
+    const { display } = source.trendsFilter;
     if (display === "BoldNumber") {
       const { value, days, daily, change } = numberTrend(
-        query.source,
+        source,
         rows,
         createdDay,
       );
@@ -200,7 +203,9 @@ export const PanelChart = ({
             {change === undefined ? null : (
               <Change change={change} days={days} />
             )}
-            last {days} days
+            {source.dateRange.date_from === "-1h"
+              ? "last hour"
+              : `last ${days} ${source.interval === "day" ? "days" : "hours"}`}
           </Metric>
           {daily.length === 0 ? null : (
             <SeriesChart
@@ -225,6 +230,7 @@ export const PanelChart = ({
         })}
         type={display === "ActionsLineGraph" ? "line" : "bar"}
         today={today}
+        timezone={timezone}
       />
     );
   }
@@ -257,6 +263,7 @@ export const PanelChart = ({
       type={display === "ActionsLineGraph" ? "line" : "bar"}
       stacked={display === "ActionsStackedBar"}
       today={today}
+      timezone={timezone}
     />
   );
 };

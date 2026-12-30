@@ -4,14 +4,22 @@ import type { PanelQuery } from "@/client/api/dashboards";
 
 import { TOP_EVENTS } from "../../event-counts/event-counts.ts";
 import { OPEN_ERRORS, trendsInsight } from "../../server/api/insight-query.ts";
+import type { Bucket, Span } from "../../shared/dashboard-ranges.ts";
 import {
-  recordingsByDay,
+  bucketOf,
+  bucketsIn,
+  dateFromOf,
+  hourSpanOf,
+  isHours,
+} from "../../shared/dashboard-ranges.ts";
+import {
+  recordingsIn,
   recordingWindow,
 } from "../../shared/recordings-by-day.ts";
 
 export interface PanelOptions {
   readonly event?: string;
-  readonly days?: number | undefined;
+  readonly days?: Span | undefined;
 }
 
 export interface Example {
@@ -32,8 +40,14 @@ export interface PanelTemplate {
 const DEFAULT_DAYS = 30;
 const DAY_MS = 86_400_000;
 
-const daysOf = (options: PanelOptions): number =>
-  Math.min(Math.max(Math.trunc(options.days ?? DEFAULT_DAYS), 1), 365);
+const spanOf = ({ days = DEFAULT_DAYS }: PanelOptions): Span =>
+  isHours(days) ? days : Math.min(Math.max(Math.trunc(days), 1), 365);
+
+export const BUCKET_START: Readonly<Record<Bucket, string>> = {
+  day: "toDate(timestamp)",
+  hour: "toStartOfHour(toTimeZone(timestamp, 'UTC'))",
+  minute: "toStartOfMinute(toTimeZone(timestamp, 'UTC'))",
+};
 
 const eventOf = ({ event = "" }: PanelOptions): string | null =>
   event === "" ? null : event;
@@ -51,7 +65,7 @@ const sqlChart = (
     kind: "HogQLQuery",
     query: text,
     ...(text.includes(ROWS_OF)
-      ? { filters: { dateRange: { date_from: `-${daysOf(options)}d` } } }
+      ? { filters: { dateRange: { date_from: dateFromOf(spanOf(options)) } } }
       : {}),
   },
   display,
@@ -60,6 +74,13 @@ const sqlChart = (
     yAxis: [{ column: y, settings: { display: { label } } }],
   },
 });
+
+const usersIn = (bucket: Bucket) =>
+  `select ${BUCKET_START[bucket]} as day, count(distinct person_id) as value
+from events
+where ${ROWS_OF}
+group by day
+order by day`;
 
 const topPageviews = (options: PanelOptions, property: string) =>
   sqlChart(
@@ -88,7 +109,7 @@ export const TEMPLATES: readonly PanelTemplate[] = [
         ? "Events per day"
         : `${options.event} per day`,
     build: (options) =>
-      trendsInsight("ActionsLineGraph", daysOf(options), eventOf(options)),
+      trendsInsight("ActionsLineGraph", spanOf(options), eventOf(options)),
   },
   {
     kind: "top-events",
@@ -97,7 +118,7 @@ export const TEMPLATES: readonly PanelTemplate[] = [
     options: ["days"],
     needsEvent: false,
     title: () => "Top events",
-    build: (options) => trendsInsight("ActionsBarValue", daysOf(options)),
+    build: (options) => trendsInsight("ActionsBarValue", spanOf(options)),
   },
   {
     kind: "unique-users",
@@ -109,11 +130,7 @@ export const TEMPLATES: readonly PanelTemplate[] = [
     build: (options) =>
       sqlChart(
         options,
-        `select toDate(timestamp) as day, count(distinct person_id) as value
-from events
-where ${ROWS_OF}
-group by day
-order by day`,
+        usersIn(bucketOf(spanOf(options))),
         "ActionsLineGraph",
         ["day", "value", "People"],
       ),
@@ -135,7 +152,7 @@ order by day`,
     needsEvent: false,
     title: () => "Recordings per day",
     build: (options) =>
-      sqlChart(options, recordingsByDay(daysOf(options)), "ActionsLineGraph", [
+      sqlChart(options, recordingsIn(spanOf(options)), "ActionsLineGraph", [
         "day",
         "value",
         "Recordings",
@@ -149,7 +166,7 @@ order by day`,
     needsEvent: true,
     title: (options) => options.event ?? "Events",
     build: (options) =>
-      trendsInsight("BoldNumber", daysOf(options), eventOf(options)),
+      trendsInsight("BoldNumber", spanOf(options), eventOf(options)),
   },
   {
     kind: "top-pages",
@@ -178,7 +195,11 @@ export const defaultOptions = (template: PanelTemplate): PanelOptions => ({
 
 const DAYS = /^-(?<days>\d+)d$/u;
 
-const daysIn = (dateFrom: string | null | undefined): number | undefined => {
+const spanIn = (dateFrom: string | null | undefined): Span | undefined => {
+  const hours = hourSpanOf(dateFrom);
+  if (hours !== undefined) {
+    return hours;
+  }
   const days = DAYS.exec(dateFrom ?? "")?.groups?.["days"];
   return days === undefined ? undefined : Number(days);
 };
@@ -190,13 +211,13 @@ const optionsIn = (query: PanelQuery): PanelOptions => {
   if (query.kind === "InsightVizNode") {
     const [{ event }] = query.source.series;
     return {
-      days: daysIn(query.source.dateRange.date_from),
+      days: spanIn(query.source.dateRange.date_from),
       ...(event === null ? {} : { event }),
     };
   }
   return {
     days:
-      daysIn(query.source.filters?.dateRange?.date_from) ??
+      spanIn(query.source.filters?.dateRange?.date_from) ??
       recordingWindow(query.source.query),
   };
 };
@@ -206,23 +227,72 @@ export const templateOf = (query: PanelQuery): PanelTemplate | undefined => {
   return TEMPLATES.find(({ build }) => Equal.equals(build(options), query));
 };
 
+const USERS = new Set(
+  (["day", "hour", "minute"] as const).map((bucket) => usersIn(bucket)),
+);
+
+export const sqlIn = (text: string, span: Span): string | undefined => {
+  if (USERS.has(text)) {
+    return usersIn(bucketOf(span));
+  }
+  return recordingWindow(text) === undefined ? undefined : recordingsIn(span);
+};
+
+export const bucketIn = (query: PanelQuery): Bucket =>
+  query.kind === "InsightVizNode"
+    ? query.source.interval
+    : bucketOf(spanOf(optionsIn(query)));
+
+export const titleIn = (title: string, query: PanelQuery): string => {
+  const custom =
+    query.kind === "DataVisualizationNode" &&
+    sqlIn(query.source.query, DEFAULT_DAYS) === undefined;
+  return custom
+    ? title
+    : title.replace(/ per day$/u, ` per ${bucketIn(query)}`);
+};
+
 const DAILY_SQL = new Set(["unique-users", "recordings-per-day"]);
+
+type Rows = readonly Readonly<Record<string, unknown>>[];
+
+const spanToFill = (query: PanelQuery, rows: Rows): Span | undefined =>
+  rows.length > 0 && DAILY_SQL.has(templateOf(query)?.kind ?? "")
+    ? spanOf(optionsIn(query))
+    : undefined;
+
+const filled = (rows: Rows, starts: readonly string[]): Rows => {
+  const counted = new Map(rows.map((row) => [row["day"], row]));
+  return starts.map((day) => counted.get(day) ?? { day, value: 0 });
+};
 
 export const everyDay = (
   query: PanelQuery,
-  rows: readonly Readonly<Record<string, unknown>>[],
+  rows: Rows,
   today: string,
-): readonly Readonly<Record<string, unknown>>[] => {
-  if (rows.length === 0 || !DAILY_SQL.has(templateOf(query)?.kind ?? "")) {
+): Rows => {
+  const days = spanToFill(query, rows);
+  if (days === undefined || isHours(days)) {
     return rows;
   }
   const last = Date.parse(today);
-  const counted = new Map(rows.map((row) => [row["day"], row]));
-  const days = daysOf(optionsIn(query));
-  return Array.from({ length: days + 1 }, (_unused, index) => {
-    const day = new Date(last - (days - index) * DAY_MS)
-      .toISOString()
-      .slice(0, 10);
-    return counted.get(day) ?? { day, value: 0 };
-  });
+  return filled(
+    rows,
+    Array.from({ length: days + 1 }, (_unused, index) =>
+      new Date(last - (days - index) * DAY_MS).toISOString().slice(0, 10),
+    ),
+  );
+};
+
+export const everyTime = (
+  query: PanelQuery,
+  rows: Rows,
+  now: string | undefined,
+) => {
+  const span = spanToFill(query, rows);
+  if (now === undefined || span === undefined || !isHours(span)) {
+    return { rows };
+  }
+  const starts = bucketsIn(span, Date.parse(now));
+  return { rows: filled(rows, starts), latest: starts.at(-1) };
 };

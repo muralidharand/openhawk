@@ -29,7 +29,9 @@ If the install stops with an error, run it again, then run `everyapp access on` 
 
 ## 3. Send your first event
 
-Open OpenHawk at the address that the install printed. The dashboard shows this code with your token and address filled in. Install `posthog-js`, then add the code to your app where it starts in the browser, not on the server:
+Open OpenHawk at the address that the install printed. If your app already uses PostHog, read [what changes when you switch](how-to-incrementally-migrate.md#things-to-know), then select **Yes, keep using it** on the dashboard and follow the steps there.
+
+Otherwise, the dashboard shows this code with your token and address filled in. Install `posthog-js`, then add the code to your app where it starts in the browser, not on the server:
 
 ```js
 import posthog from "posthog-js";
@@ -40,7 +42,7 @@ posthog.init("<api_token>", {
 });
 ```
 
-To record sessions, turn on **Session recording** on the dashboard. OpenHawk keeps each recording for 30 days.
+To record sessions, turn on **Session recording** on the **Recordings** page. OpenHawk keeps each recording for 30 days.
 
 Events take about 2 minutes to show. Right after an install, allow up to 20 minutes. Once your first event shows, add OpenHawk to your servers too.
 

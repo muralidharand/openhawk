@@ -10,7 +10,8 @@ import {
   seedTwoProjects,
 } from "../testing/admin-database.ts";
 import { testApp } from "../testing/app.ts";
-import { hawkqlSyntax, sample, sqliteUnion } from "../testing/sql-archive.ts";
+import { dataFusionForSqlite } from "../testing/datafusion-sqlite.ts";
+import { hawkqlSyntax, sample } from "../testing/sql-archive.ts";
 import {
   call,
   decodeResult,
@@ -24,7 +25,7 @@ const DAY_MS = 86_400_000;
 const numbered = (count: number) =>
   Array.from({ length: count }, (_unused, index) => sample(1, index));
 
-const unionSyntax = (sql: string) => sqliteUnion(hawkqlSyntax(sql));
+const unionSyntax = (sql: string) => dataFusionForSqlite(hawkqlSyntax(sql));
 
 beforeAll(
   () => seedTwoProjects.pipe(Effect.provide(adminLayer)),
