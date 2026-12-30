@@ -408,5 +408,6 @@ export const runHawkQL = (
       results: inTimezone(types, result.results, options.timezone),
       types: types.map((type) => resultType(type, options.timezone)),
       page: compiled.page,
+      now,
     };
   }).pipe(traced);

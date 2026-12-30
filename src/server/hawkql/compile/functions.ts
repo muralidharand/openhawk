@@ -63,6 +63,7 @@ const ALIASES: ReadonlyMap<string, string> = new Map([
   ["toFloat64", "toFloat"],
   ["toFloat64OrNull", "toFloat"],
   ["toFloatOrNull", "toFloat"],
+  ["parseDateTimeBestEffortOrNull", "parseDateTimeBestEffort"],
   ["toStartOfFiveMinute", "toStartOfFiveMinutes"],
   ["toTimezone", "toTimeZone"],
   ["date_trunc", "dateTrunc"],

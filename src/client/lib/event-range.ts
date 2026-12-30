@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 
+import type { HourSpan } from "../../shared/dashboard-ranges.ts";
 import { optionalParam } from "./search-params.ts";
 
 const DAY_MS = 86_400_000;
@@ -59,9 +60,14 @@ export const issuesSince = (range: EventRange): string => {
 export const issueEventsAfter = (range: EventRange): string =>
   range === "all" ? EARLIEST : `${issuesSince(range)}Start`;
 
-export const rangeText = (range: EventRange) => {
+export const rangeText = (range: EventRange | HourSpan) => {
   if (range === "all") {
     return "all time";
   }
-  return range === 1 ? "the last 24 hours" : `the last ${String(range)} days`;
+  if (range === "1h") {
+    return "the last hour";
+  }
+  return range === 1 || range === "24h"
+    ? "the last 24 hours"
+    : `the last ${String(range)} days`;
 };

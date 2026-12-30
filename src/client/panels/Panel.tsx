@@ -42,7 +42,7 @@ import { drillOf } from "./drill.ts";
 import { isLine, isMetric, PanelChart } from "./PanelChart.tsx";
 import type { PanelState } from "./run-panel.ts";
 import { panelAtom } from "./run-panel.ts";
-import { everyDay } from "./templates.ts";
+import { bucketIn, everyDay, titleIn } from "./templates.ts";
 import type { Direction } from "./tile-moves.ts";
 import { movesFrom } from "./tile-moves.ts";
 import { TileMessage } from "./TileMessage.tsx";
@@ -218,6 +218,7 @@ const PanelBody = ({
   const localDay = (at: number) =>
     timezone === undefined ? undefined : dayIn(timezone, at);
   const today = localDay(shown.result.timestamp);
+  const inDays = bucketIn(shown.query) === "day";
   return (
     <div className="oh-tile-content" aria-busy={stale}>
       <PanelChart
@@ -228,7 +229,8 @@ const PanelBody = ({
             ? state.rows
             : everyDay(shown.query, state.rows, today)
         }
-        today={today}
+        today={inDays ? today : state.latest}
+        timezone={inDays ? undefined : timezone}
         createdDay={
           project === undefined
             ? undefined
@@ -351,7 +353,8 @@ export const Panel = ({
   readonly onRemove: () => void;
 }) => {
   const { shown: parsed } = tileQuery(tile, range);
-  const title = titleOf(tile);
+  const title =
+    parsed === undefined ? titleOf(tile) : titleIn(titleOf(tile), parsed);
   const drill = parsed === undefined ? undefined : drillOf(parsed);
   const options = drill === undefined ? null : drillOptions(drill, projectId);
   return (

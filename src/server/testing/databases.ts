@@ -32,7 +32,7 @@ export class TestDatabase extends Context.Service<
   }
 >()("openhawk/testing/TestDatabase") {}
 
-export const Postgres = Layer.effect(
+export const PostgresDatabase = Layer.effect(
   TestDatabase,
   Effect.gen(function* () {
     const sql = yield* PgClient.PgClient;
@@ -49,24 +49,30 @@ export const Postgres = Layer.effect(
       empty,
     });
   }),
-).pipe(
+);
+
+export const Postgres = PostgresDatabase.pipe(
   Layer.provide(testDatabaseLayer(8)),
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv())),
   Layer.orDie,
 );
 
-const migrations = Effect.gen(function* () {
+export const migrationsIn = Effect.fn("migrationsIn")(function* (
+  dialect: "pg" | "sqlite",
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const folder = path.join(import.meta.dirname, "../../../drizzle/sqlite");
+  const folder = path.join(import.meta.dirname, "../../../drizzle", dialect);
   const names = (yield* fs.readDirectory(folder)).toSorted();
-  const files = yield* Effect.forEach(names, (name) =>
-    fs.readFileString(path.join(folder, name, "migration.sql")),
+  return yield* Effect.forEach(names, (name) =>
+    Effect.map(
+      fs.readFileString(path.join(folder, name, "migration.sql")),
+      (file) => ({ name, statements: file.split("--> statement-breakpoint") }),
+    ),
   );
-  return files.flatMap((file) => file.split("--> statement-breakpoint"));
-}).pipe(Effect.provide(NodeServices.layer));
+}, Effect.provide(NodeServices.layer));
 
-export const migratedD1 = Effect.gen(function* () {
+export const emptyD1 = Effect.gen(function* () {
   const worker = yield* Effect.acquireRelease(
     Effect.sync(
       () =>
@@ -94,8 +100,14 @@ export const migratedD1 = Effect.gen(function* () {
     ),
     (running) => Effect.promise(() => running.dispose()),
   );
-  const db = yield* Effect.promise(() => worker.getD1Database("DB"));
-  const statements = yield* migrations;
+  return yield* Effect.promise(() => worker.getD1Database("DB"));
+});
+
+export const migratedD1 = Effect.gen(function* () {
+  const db = yield* emptyD1;
+  const statements = (yield* migrationsIn("sqlite")).flatMap(
+    (migration) => migration.statements,
+  );
   yield* Effect.promise(() =>
     db.batch(statements.map((statement) => db.prepare(statement))),
   );
@@ -144,10 +156,10 @@ export const watchedD1 = (afterBatch: (batches: number) => Promise<void>) =>
     return { database, db, seen };
   });
 
-export const D1 = Layer.effect(
-  TestDatabase,
+export const d1TestDatabase = (
+  db: Effect.Success<typeof emptyD1>,
+): Effect.Effect<TestDatabase["Service"]> =>
   Effect.gen(function* () {
-    const db = yield* migratedD1;
     const { results } = yield* Effect.promise(() =>
       db
         .prepare(
@@ -178,7 +190,11 @@ export const D1 = Layer.effect(
         ),
       ),
     });
-  }),
+  });
+
+export const D1 = Layer.effect(
+  TestDatabase,
+  Effect.flatMap(migratedD1, d1TestDatabase),
 ).pipe(Layer.orDie);
 
 type Services =
@@ -186,6 +202,15 @@ type Services =
   | Layer.Success<typeof WebCryptoLayer>
   | TestDatabase
   | app.TestApp;
+
+export const servicesOn = <Provided, Failure, Needed>(
+  database: Layer.Layer<Provided | TestDatabase, Failure, Needed>,
+) =>
+  Layer.unwrap(Effect.map(TestDatabase, (current) => current.layer)).pipe(
+    Layer.provideMerge(database),
+    Layer.merge(Layer.merge(app.testApp, WebCryptoLayer)),
+    Layer.orDie,
+  );
 
 const DATABASES = {
   postgres: [Postgres, {}],
@@ -198,14 +223,7 @@ export const onDatabases =
     for (const name of names) {
       const [database, options] = DATABASES[name];
       describe(`${module} on ${name}`, options, () => {
-        const services = Layer.unwrap(
-          Effect.map(TestDatabase, (current) => current.layer),
-        ).pipe(
-          Layer.provideMerge(database),
-          Layer.merge(Layer.merge(app.testApp, WebCryptoLayer)),
-          Layer.orDie,
-        );
-        layer(services, { excludeTestServices: true })((suite) => {
+        layer(servicesOn(database), { excludeTestServices: true })((suite) => {
           suite.layer(
             Layer.effectDiscard(
               Effect.flatMap(TestDatabase, (current) => current.empty),

@@ -20,6 +20,8 @@ const accessBindings = Object.fromEntries(
   ]),
 );
 
+const NO_GATEWAY = { GATEWAY_URL: { type: "text" as const, value: "" } };
+
 const d1 = devWorker("d1");
 
 const viteServer = (lakeUrl: string, state: string) =>
@@ -33,7 +35,7 @@ const viteServer = (lakeUrl: string, state: string) =>
               ...loaded.worker,
               entrypoint: new URL("worker.ts", import.meta.url).pathname,
               ...d1,
-              env: { ...d1.env, ...accessBindings },
+              env: { ...d1.env, ...NO_GATEWAY, ...accessBindings },
             },
           }),
           persistState: { path: state },

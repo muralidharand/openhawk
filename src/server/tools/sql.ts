@@ -42,7 +42,7 @@ The result has one JSON array per line: the column names, then each row. NULL is
       filters: Schema.optionalKey(
         Schema.NullOr(SqlFilters).annotate({
           description:
-            "Structured filters applied through the {filters} placeholder, which the query must contain. OpenHawk supports dateRange.date_from as a number of days, such as -30d.",
+            "Structured filters applied through the {filters} placeholder, which the query must contain. OpenHawk supports dateRange.date_from as a number of days, such as -30d, or of hours until now, such as -24h.",
         }),
       ),
       truncate: Schema.optionalKey(

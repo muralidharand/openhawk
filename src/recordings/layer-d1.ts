@@ -1,4 +1,5 @@
 import { and, asc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { Array, Effect, Layer, Schema } from "effect";
 
 import { D1, valuesOf } from "../db/d1.ts";
@@ -10,6 +11,7 @@ import {
 import { now } from "../db/tables/sqlite/time.ts";
 import { onClock } from "../event-counts/layer-d1-clock.ts";
 import type { QueuedSession } from "../server/storage/replay-erasures.ts";
+import type { Bucket } from "../shared/dashboard-ranges.ts";
 import { findPage, kept } from "./layer-d1-page.ts";
 import {
   DayCount,
@@ -24,6 +26,12 @@ const firstOf = (column: string) => sql`(
   where x.project_id = b.project_id and x.session_id = b.session_id
     and x.${sql.identifier(column)} is not null
   order by x.start_time, x.uuid limit 1)`;
+
+const STARTS: Readonly<Record<Bucket, (time: SQL) => SQL>> = {
+  day: (time) => sql`substr(${time}, 1, 10)`,
+  hour: (time) => sql`substr(${time}, 1, 13) || ':00:00Z'`,
+  minute: (time) => sql`substr(${time}, 1, 16) || ':00Z'`,
+};
 
 const reads = (database: D1["Service"]) => {
   const { db, rows } = database;
@@ -88,17 +96,18 @@ const reads = (database: D1["Service"]) => {
       ),
     perDay: (
       projectId: number,
-      { since, clock }: RecordingDays,
+      { since, until, clock, bucket }: RecordingDays,
       page: { readonly limit: number; readonly offset: number },
     ) =>
       rows(
         DayCount,
         db.all(sql`
-          select substr(${onClock(sql`r.first_timestamp`, clock)}, 1, 10) as day, count(*) as value
+          select ${STARTS[bucket](onClock(sql`r.first_timestamp`, clock))} as day, count(*) as value
           from session_recordings r
           where r.project_id = ${projectId} and ${kept}
             and r.expires_at >= ${now}
             and r.first_timestamp >= ${since}
+            ${until === undefined ? sql`` : sql`and r.first_timestamp <= ${until}`}
           group by day order by day limit ${page.limit} offset ${page.offset}
         `),
       ),

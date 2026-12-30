@@ -147,7 +147,7 @@ test.describe(() => {
             ui,
             network,
             ui.getByRole("option", { name: OTHER_PROJECT, exact: true }),
-            heading(ui, "Add OpenHawk to your app"),
+            heading(ui, "Do you already have a PostHog project token?"),
           );
           await expect(ui).toHaveURL(`${OPENHAWK_URL}/project/${other}`);
         });

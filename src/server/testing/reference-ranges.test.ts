@@ -8,7 +8,6 @@ import { scopedAs } from "../storage/basin-scope.ts";
 import type { PersonKeyEntry } from "../storage/person-identity.ts";
 import type { StreamRecord } from "../storage/stream-record.ts";
 import { runOnStandIn, STAND_IN_PROJECT } from "./query-stand-in.ts";
-import { sqliteUnion } from "./sql-archive.ts";
 
 const BUILD_ID = "0193f6d2-7c1e-7000-8000-000000000001";
 
@@ -60,7 +59,6 @@ const rowsOf = (
 ) =>
   Effect.map(
     runOnStandIn(query, records(sent), {
-      transform: sqliteUnion,
       ...(options.personKeys === undefined
         ? {}
         : { personKeys: options.personKeys }),

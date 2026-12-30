@@ -20,12 +20,6 @@ export const hawkqlSyntax = (sql: string) =>
       "strftime('%Y-%m-%dT%H:%M:%f000Z', '$<now>', '-$<days> days')",
     );
 
-export const sqliteUnion = (sql: string) =>
-  sql.replaceAll(
-    /(?<before>^|\n|\)\s*UNION\s+ALL\s*)\(\s*SELECT\b/giu,
-    "$<before>SELECT * FROM (SELECT",
-  );
-
 export const sample = (
   project: number,
   index: number,

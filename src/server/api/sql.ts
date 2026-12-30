@@ -1,8 +1,15 @@
 import { Clock, Effect } from "effect";
 
 import { loadParser } from "../../cloud/sql/check-query.ts";
-import { clockOf } from "../../event-counts/clock.ts";
+import { clockOf, UTC_CLOCK } from "../../event-counts/clock.ts";
 import { Recordings } from "../../recordings/recordings.ts";
+import type { Span } from "../../shared/dashboard-ranges.ts";
+import {
+  bucketOf,
+  hoursBefore,
+  hourSpanOf,
+  isHours,
+} from "../../shared/dashboard-ranges.ts";
 import { recordingWindow } from "../../shared/recordings-by-day.ts";
 import { RESPONSE_BYTES, withinDeadline } from "../hawkql/admission.ts";
 import type { Tier } from "../hawkql/compile/index.ts";
@@ -38,15 +45,25 @@ interface SqlProject {
   readonly timezone: string;
 }
 
-const lastDays = (days: number, timezone: string, now: number) => {
+const lastSpan = (span: Span, timezone: string, now: number) => {
+  const bucket = bucketOf(span);
+  if (isHours(span)) {
+    return {
+      since: new Date(hoursBefore(now, span)).toISOString(),
+      until: new Date(now).toISOString(),
+      clock: UTC_CLOCK,
+      bucket,
+    };
+  }
   const wall = wallAt(timezone, BigInt(now) * 1000n);
   const today = wall - (wall % MICROS.day);
   const since = Number(
-    instantOfWall(timezone, today - BigInt(days) * MICROS.day) / 1000n,
+    instantOfWall(timezone, today - BigInt(span) * MICROS.day) / 1000n,
   );
   return {
     since: new Date(since).toISOString(),
     clock: clockOf(timezone, since, now),
+    bucket,
   };
 };
 
@@ -60,8 +77,8 @@ const executeSql = (
     const rows = Math.min(body.limit ?? Number(DEFAULT_ROWS), MAX_PAGE_ROWS);
     const offset = body.offset ?? 0;
     const personalKey = access === "personal_key";
-    const days = recordingWindow(body.query);
-    if (days !== undefined) {
+    const span = recordingWindow(body.query);
+    if (span !== undefined) {
       if (personalKey && offset > 0) {
         return yield* new ApiError({
           status: 400,
@@ -72,20 +89,21 @@ const executeSql = (
         });
       }
       const recordings = yield* Recordings;
+      const now = yield* Clock.currentTimeMillis;
       const records = yield* inQuerySlot(
         projectId,
-        recordings.perDay(
-          projectId,
-          lastDays(days, timezone, yield* Clock.currentTimeMillis),
-          { limit: rows + 1, offset },
-        ),
+        recordings.perDay(projectId, lastSpan(span, timezone, now), {
+          limit: rows + 1,
+          offset,
+        }),
       );
       return {
         columns: ["day", "value"],
-        types: ["Date", "Int64"],
+        types: [isHours(span) ? "DateTime('UTC')" : "Date", "Int64"],
         results: records.slice(0, rows).map(({ day, value }) => [day, value]),
         truncated: records.length > rows,
         page: { limit: rows, offset },
+        ...(isHours(span) ? { now: new Date(now).toISOString() } : {}),
       };
     }
     yield* loadParser(yield* SqlParserWasm);
@@ -125,6 +143,9 @@ const executeSql = (
       results,
       truncated: data.truncated,
       page: data.page,
+      ...(hourSpanOf(body.filters?.dateRange?.date_from) === undefined
+        ? {}
+        : { now: data.now }),
     };
   });
 
@@ -140,7 +161,7 @@ export const sqlAnswer = (
   { caller, projectId, timezone }: ProjectCaller["Service"],
 ) =>
   Effect.gen(function* () {
-    const { columns, types, results, truncated, page } = yield* runSql(
+    const { columns, types, results, truncated, page, now } = yield* runSql(
       { projectId, timezone },
       query,
       "user",
@@ -156,5 +177,6 @@ export const sqlAnswer = (
       limit: page?.limit ?? null,
       offset: page?.offset ?? null,
       query: query.query,
+      ...(now === undefined ? {} : { last_refresh: now }),
     };
   });

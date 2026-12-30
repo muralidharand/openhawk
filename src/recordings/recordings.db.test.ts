@@ -122,7 +122,7 @@ onEachDatabase("Recordings", (it) => {
       expect(
         yield* recordings.perDay(
           1,
-          { since: "2026-10-01T00:00:00.000Z", clock: newYork },
+          { since: "2026-10-01T00:00:00.000Z", clock: newYork, bucket: "day" },
           { limit: 10, offset: 0 },
         ),
       ).toEqual([
@@ -130,6 +130,18 @@ onEachDatabase("Recordings", (it) => {
         { day: "2026-11-01", value: 2 },
         { day: "2026-11-02", value: 1 },
       ]);
+      for (const [bucket, times] of [
+        ["hour", ["2026-11-02T04:00:00Z", "2026-11-02T05:00:00Z"]],
+        ["minute", ["2026-11-02T04:30:00Z", "2026-11-02T05:00:00Z"]],
+      ] as const) {
+        expect(
+          yield* recordings.perDay(
+            1,
+            { since: "2026-11-02T00:00:00.000Z", clock: UTC_CLOCK, bucket },
+            { limit: 10, offset: 0 },
+          ),
+        ).toEqual(times.map((day) => ({ day, value: 1 })));
+      }
     }),
   );
 
@@ -149,6 +161,7 @@ onEachDatabase("Recordings", (it) => {
       const last = (count: number) => ({
         since: hoursAgo(24 * count),
         clock: UTC_CLOCK,
+        bucket: "day" as const,
       });
       const days = [
         { day: before.slice(0, 10), value: 2 },

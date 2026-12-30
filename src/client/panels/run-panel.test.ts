@@ -67,6 +67,9 @@ const fakeServer: Respond = async (request) => {
         limit: 10_000,
         offset: 0,
         query: "select * from events",
+        ...(body.includes('"-1h"')
+          ? { last_refresh: "2026-12-28T12:06:59.900Z" }
+          : {}),
       });
 };
 
@@ -167,6 +170,50 @@ layer(fakeApi(ORIGIN, fakeServer))("a dashboard chart", (it) => {
       expect(sentBodies.map((body): unknown => JSON.parse(body))).toEqual([
         { query: query.source },
       ]);
+    }),
+  );
+
+  it.effect("keeps the first and last minute of a late answer", () =>
+    Effect.gen(function* test() {
+      sent = [
+        ["2026-12-28T11:06:00Z", 3],
+        ["2026-12-28T12:06:00Z", 4],
+      ];
+      yield* TestClock.setTime(Date.parse("2026-12-28T12:07:01.000Z"));
+      const { rows, latest } = yield* runPanel(
+        1,
+        template("unique-users").build({ days: "1h" }),
+      );
+      expect(rows).toHaveLength(61);
+      expect(rows[0]).toEqual({ day: "2026-12-28T11:06:00Z", events: 3 });
+      expect(rows[1]).toEqual({ day: "2026-12-28T11:07:00Z", value: 0 });
+      expect(rows[60]).toEqual({ day: "2026-12-28T12:06:00Z", events: 4 });
+      expect(latest).toBe("2026-12-28T12:06:00Z");
+    }),
+  );
+
+  it.effect("asks for the open errors of exactly the last hour", () =>
+    Effect.gen(function* test() {
+      const source = {
+        kind: "ErrorTrackingQuery" as const,
+        orderBy: "last_seen" as const,
+        volumeResolution: 0,
+      };
+      yield* TestClock.setTime(Date.parse("2026-12-28T12:06:30.500Z"));
+      for (const date_from of ["-1h", "-7d"] as const) {
+        yield* Effect.ignore(
+          runPanel(1, {
+            kind: "DataTableNode",
+            source: { ...source, dateRange: { date_from } },
+          }),
+        );
+      }
+      expect(sentBodies.map((body): unknown => JSON.parse(body))).toMatchObject(
+        [
+          { dateRange: { date_from: "2026-12-28T11:06:30.500Z" } },
+          { dateRange: { date_from: "-7d" } },
+        ],
+      );
     }),
   );
 

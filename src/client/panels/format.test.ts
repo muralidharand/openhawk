@@ -4,9 +4,11 @@ import {
   compactNumber,
   fullDay,
   fullNumber,
+  fullTime,
   isNumberColumn,
   momentText,
   shortDay,
+  shortTime,
   formatNumber,
 } from "./format.ts";
 
@@ -57,6 +59,24 @@ describe("shortDay", () => {
 describe("fullDay", () => {
   it("keeps the year", () => {
     expect(fullDay("2026-11-23", "en-US")).toBe("Nov 23, 2026");
+  });
+});
+
+describe("a time in a chart of hours", () => {
+  const first = "2026-11-01T05:00:00Z";
+  const again = "2026-11-01T06:00:00Z";
+
+  it("is on the project's clock, and tells a repeated hour apart", () => {
+    const zone = "America/New_York";
+    expect(shortTime(first, "en-US", zone)).toMatch(/^1:00\sAM$/u);
+    expect(shortTime(again, "en-US", zone)).toMatch(/^1:00\sAM$/u);
+    expect(fullTime(first, "en-US", zone)).toMatch(/^Nov 1, 1:00\sAM EDT$/u);
+    expect(fullTime(again, "en-US", zone)).toMatch(/^Nov 1, 1:00\sAM EST$/u);
+  });
+
+  it("stays as it was sent in a chart of days", () => {
+    expect(shortTime(first, "en-US")).toBe(first);
+    expect(shortTime("2026-11-01", "en-US")).toBe("Nov 1");
   });
 });
 

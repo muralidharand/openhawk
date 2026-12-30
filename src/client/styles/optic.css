@@ -171,6 +171,7 @@
   --o-info-tint: var(--o-accent-tint);
   /* Good, or a change for the better: the green of the easiest KD band. */
   --o-good: var(--o-kd-1-text);
+  --o-good-tint: light-dark(rgba(35, 121, 74, 0.1), rgba(95, 208, 154, 0.14));
 
   /* Data. Bars rest in a clear accent blue, a touch below the hovered bar,
      so a chart reads as data, not background. */
@@ -1059,7 +1060,8 @@
   text-decoration-color: var(--o-line-2);
   text-underline-offset: 3px;
 }
-.o-msg code {
+.o-msg code,
+.oh-step-text code {
   padding: 1px 5px;
   border-radius: var(--o-r-xs);
   background: var(--o-fill);

@@ -45,9 +45,12 @@ import { DEFAULT_RANGE, RANGES } from "../shared/dashboard-ranges.ts";
 const DashboardSearch = Schema.Struct({
   dashboard: idParam,
   range: optionalParam(
-    Schema.Union([Schema.Finite, Schema.FiniteFromString]).pipe(
-      Schema.decodeTo(Schema.Literals(RANGES)),
-    ),
+    Schema.Union([
+      Schema.Literals(["1h", "24h"]),
+      Schema.Union([Schema.Finite, Schema.FiniteFromString]).pipe(
+        Schema.decodeTo(Schema.Literals([7, 30, 90])),
+      ),
+    ]),
   ),
 });
 

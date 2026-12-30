@@ -94,6 +94,20 @@ where timestamp >= today() - interval 7 day and timestamp < today() + interval 1
     ).toMatchObject({ to: SQL });
   });
 
+  it("is none for a list of errors in hours, which its page can't show", () => {
+    expect(
+      drillOf({
+        kind: "DataTableNode",
+        source: {
+          kind: "ErrorTrackingQuery",
+          orderBy: "last_seen",
+          volumeResolution: 0,
+          dateRange: { date_from: "-1h" },
+        },
+      }),
+    ).toBeUndefined();
+  });
+
   it("is the matching list for lists, users and recordings", () => {
     expect(drillOf(template("open-errors").build({}))).toEqual({
       to: "/project/$projectId/errors",

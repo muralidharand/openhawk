@@ -25,7 +25,7 @@ export const projectDeletes = (id: number) => [
   `delete from projects where id = ${id}`,
 ];
 
-const stoppedAt = (live: Clock.Clock, second: number): Clock.Clock => {
+export const stoppedAt = (live: Clock.Clock, second: number): Clock.Clock => {
   const millis = second * 1000;
   const nanos = BigInt(millis) * 1_000_000n;
   return {

@@ -832,10 +832,6 @@ form.oh-sql .o-search-tools {
   }
 }
 
-.oh-first-run > .o-msg {
-  padding-block: 20px;
-}
-
 .oh-waiting {
   display: flex;
   align-items: center;

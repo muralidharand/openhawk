@@ -318,45 +318,6 @@ test.describe(() => {
             }),
         );
       }
-
-      it.effect(
-        "the first-run code copies as plain text with a new token",
-        () =>
-          Effect.gen(function* run() {
-            const { id } = yield* E2EProject;
-            const page = yield* openSettings("light");
-            yield* page.goto(`${OPENHAWK_URL}/project/${id}`);
-            yield* page.use(async (ui) => {
-              await expect(async () => {
-                await ui
-                  .getByRole("button", { name: "Use it instead" })
-                  .click();
-                await expect(ui.getByRole("dialog")).toBeVisible({
-                  timeout: 1000,
-                });
-              }).toPass();
-              await ui.getByLabel("Project token").fill(`phc_first_run_${id}`);
-              await ui.getByRole("button", { name: "Save token" }).click();
-              await expectSnippet(ui, `phc_first_run_${id}`);
-              await ui
-                .context()
-                .grantPermissions([
-                  "clipboard-read",
-                  "clipboard-write",
-                  "local-network-access",
-                ]);
-              await ui.getByRole("button", { name: "Copy snippet" }).click();
-              await expect(ui.getByText("Copied the snippet.")).toBeVisible();
-              expect(await ui.evaluate(() => navigator.clipboard.readText()))
-                .toBe(`import posthog from "posthog-js";
-
-posthog.init("phc_first_run_${id}", {
-  api_host: "${OPENHAWK_URL}",
-  defaults: "2025-11-30",
-});`);
-            });
-          }),
-      );
     },
   );
 });

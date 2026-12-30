@@ -5,6 +5,7 @@ import { Sql } from "../db/pg.ts";
 import { onClock } from "../event-counts/layer-pg-clock.ts";
 import { sessionsJson } from "../server/storage/replay-erasures.ts";
 import type { QueuedSession } from "../server/storage/replay-erasures.ts";
+import type { Bucket } from "../shared/dashboard-ranges.ts";
 import { findPage, notDeleted, recordingColumns } from "./layer-pg-page.ts";
 import {
   DayCount,
@@ -32,6 +33,12 @@ const summaryColumns = (sql: Sql) => sql`
   (array_agg(snapshot_library order by start_time, uuid))[1]
     as "snapshotLibrary"
 `;
+
+const FORMATS: Readonly<Record<Bucket, string>> = {
+  day: "YYYY-MM-DD",
+  hour: 'YYYY-MM-DD"T"HH24:00:00"Z"',
+  minute: 'YYYY-MM-DD"T"HH24:MI:00"Z"',
+};
 
 const reads = (sql: Sql) => ({
   get: (projectId: number, session: string) =>
@@ -74,19 +81,20 @@ const reads = (sql: Sql) => ({
     ),
   perDay: (
     projectId: number,
-    { since, clock }: RecordingDays,
+    { since, until, clock, bucket }: RecordingDays,
     page: { readonly limit: number; readonly offset: number },
   ) =>
     SqlSchema.findAll({
       Request: Schema.Void,
       Result: DayCount,
       execute: () => sql`
-        select to_char((${onClock(sql, sql`first_timestamp`, clock)}) at time zone 'UTC','YYYY-MM-DD') as day, count(*)::int as value
+        select to_char((${onClock(sql, sql`first_timestamp`, clock)}) at time zone 'UTC', ${FORMATS[bucket]}::text) as day, count(*)::int as value
         from session_recordings r
         where r.project_id = ${projectId}
           and ${notDeleted(sql)}
           and r.expires_at >= now()
           and r.first_timestamp >= ${since}::timestamptz
+          ${until === undefined ? sql`` : sql`and r.first_timestamp <= ${until}::timestamptz`}
         group by day order by day limit ${page.limit} offset ${page.offset}
       `,
     })(),

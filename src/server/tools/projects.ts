@@ -10,7 +10,7 @@ import {
 } from "../api/projects.ts";
 import { only, without, withoutNulls } from "./response.ts";
 import type { ToolBuilder } from "./run.ts";
-import { openProjectRow, origin } from "./run.ts";
+import { openProjectRow, origin, Refused } from "./run.ts";
 
 const SECRETS = [
   "live_events_token",
@@ -36,6 +36,12 @@ const {
 const marketing = ANALYTICS_CONFIGS.marketing_analytics_config.schema;
 const updatable = {
   ...settable,
+  api_token: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Replaces the project token, for example with the PostHog project token an app already sends. Needs confirm_api_token_change. Only organization admins can change it.",
+    }),
+  ),
   timezone: Schema.optionalKey(
     Schema.String.annotate({
       description:
@@ -54,6 +60,9 @@ const updatable = {
     })),
   ),
 };
+
+const TOKEN_WARNING =
+  "Changing api_token stops recording from every app that still sends the current token. Tell the user this and ask them to confirm. If they do, call again with confirm_api_token_change set to true. If the app should keep sending to PostHog too, forwarding (FORWARD_TO) has to be on before api_host is changed: https://github.com/every-app/openhawk/blob/main/docs/how-to-incrementally-migrate.md";
 
 const idOf = (description: string) =>
   Schema.optionalKey(
@@ -115,13 +124,29 @@ export const projectTools = (tool: ToolBuilder) => ({
     idempotent: true,
     input: {
       ...updatable,
+      confirm_api_token_change: Schema.optionalKey(
+        Schema.Boolean.annotate({
+          description:
+            "Set to true only after the user confirms replacing the project token. Apps that still send the old token stop being recorded.",
+        }),
+      ),
       id: idOf(
         "ID of the project to update, from projects_get. Can be omitted when there is only one project.",
       ),
     },
-    run: ({ id, ...body }, { caller, context }) =>
+    run: (
+      { id, confirm_api_token_change: confirmed, ...body },
+      { caller, context },
+    ) =>
       Effect.gen(function* updateProject() {
         const row = yield* openProjectRow(caller, id, "id");
+        if (
+          body.api_token !== undefined &&
+          body.api_token !== row.token &&
+          confirmed !== true
+        ) {
+          return yield* new Refused({ message: TOKEN_WARNING });
+        }
         return without(
           yield* updateProjectSettings(caller, row, body, origin(context)),
           ["api_token", ...SECRETS],

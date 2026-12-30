@@ -169,7 +169,7 @@ export const unsupportedModifier = (
 
 const endsNow = ({ filters }: HogQLQuery): boolean =>
   filters?.dateRange?.explicitDate === true &&
-  (filters.dateRange.date_from ?? "all") !== "all";
+  !/^all$|h$/u.test(filters.dateRange.date_from ?? "all");
 
 const sqlProblem = (query: HogQLQuery, timezone: string) => {
   const wrong = wrongForm(SQL_FIELDS, query);
@@ -235,7 +235,7 @@ export const settingsProblem = (
     }
     return unserved.length > 0
       ? invalidInput(
-          `OpenHawk can't apply these filters to a SQL query yet: ${unserved.join(", ")}. It takes dateRange.date_from as a number of days, such as -30d. Set the rest in the query instead.`,
+          `OpenHawk can't apply these filters to a SQL query yet: ${unserved.join(", ")}. It takes dateRange.date_from as a number of days or hours, such as -30d or -24h. Set the rest in the query instead.`,
           "filters",
         )
       : invalidInput(

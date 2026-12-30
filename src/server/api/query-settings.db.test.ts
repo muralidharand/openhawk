@@ -318,6 +318,11 @@ layer(Layer.mergeAll(adminLayer, sinkLayer, testApp), {
       for (const same of [ending(FILTERED, "all"), ending(COUNT, "-7d")]) {
         expect((yield* call(undefined, same)).status).toBe(200);
       }
+      expect(yield* refused(undefined, ending(FILTERED, ""))).toMatchObject({
+        status: 400,
+      });
+      const hours = yield* call(undefined, ending(FILTERED, "-24h"));
+      expect(hours.status).toBe(200);
     }),
   );
 

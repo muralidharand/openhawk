@@ -250,6 +250,35 @@ const toUnixTimestamp: Spec = {
   },
 };
 
+const toUnixTimestamp64Milli: Spec = {
+  min: 1,
+  max: 1,
+  lower: (args) => {
+    const value = need(args, 0);
+    if (value.ty.base !== "datetime" && value.ty.base !== "null") {
+      return fail(
+        "type_mismatch",
+        "toUnixTimestamp64Milli() takes a date-time; wrap text in parseDateTimeBestEffort().",
+      );
+    }
+    if (value.ty.wholeSeconds === true) {
+      return fail(
+        "type_mismatch",
+        "toUnixTimestamp64Milli() takes a date-time with fractions of a second; for this one, use toUnixTimestamp() * 1000.",
+      );
+    }
+    const micros = call(
+      "round",
+      binary("*", datePart("epoch", timeOf(value)), constant(1_000_000)),
+    );
+    return lowered(
+      call("int_div", cast(micros, "BIGINT"), constant(1000n)),
+      ty("integer", value.ty.nullable),
+      [value],
+    );
+  },
+};
+
 const fromUnixTimestamp: Spec = {
   min: 1,
   max: 1,
@@ -340,6 +369,7 @@ const formatDateTime: Spec = {
 export const DATE_FUNCTION_SPECS: Readonly<Record<string, Spec>> = {
   ...DATE_PART_SPECS,
   toUnixTimestamp,
+  toUnixTimestamp64Milli,
   fromUnixTimestamp,
   formatDateTime,
   dateTrunc,

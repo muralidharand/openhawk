@@ -360,6 +360,7 @@ export const SqlResult = Schema.Struct({
   limit: Schema.NullOr(Schema.Int),
   offset: Schema.NullOr(Schema.Int),
   query: Schema.String,
+  last_refresh: Schema.optionalKey(Timestamp),
 });
 
 export const TrendsResult = Schema.Struct({

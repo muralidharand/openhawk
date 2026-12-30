@@ -40,6 +40,18 @@ const ENGINES = [
 const plain = (value: unknown) =>
   typeof value === "string" ? value.replace(/(?:\.0+)?Z$/u, "") : value;
 
+it("parseDateTimeBestEffort refuses a property that is already a date", () => {
+  expect(
+    rejection(
+      "SELECT parseDateTimeBestEffort(properties.due) FROM events",
+      env,
+    ),
+  ).toBe("type_mismatch");
+  expect(
+    sqlOf("SELECT parseDateTimeBestEffort(properties.text) FROM events", env),
+  ).toBe(sqlOf("SELECT toDateTime(properties.text) FROM events", env));
+});
+
 describe.each(ENGINES)("date properties on %s", (_name, run) => {
   const answer = (query: string) =>
     Effect.gen(function* () {

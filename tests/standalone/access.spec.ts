@@ -273,6 +273,23 @@ test.describe(() => {
             ]);
             const opened = await ui.goto(home);
             expect(opened?.status()).toBe(200);
+            const yes = ui.getByRole("radio", { name: "Yes, keep using it" });
+            await expect(async () => {
+              await yes.click();
+              await expect(yes).toBeChecked({ timeout: 1000 });
+            }).toPass();
+            await ui
+              .getByRole("button", {
+                name: "Keep sending events to PostHog too (optional)",
+              })
+              .click();
+            await expect(
+              ui.getByRole("link", { name: "Turn on forwarding" }),
+            ).toHaveAttribute(
+              "href",
+              /how-to-incrementally-migrate\.md#2-forward-to-posthog$/u,
+            );
+            await expect(ui.getByText("everyapp secret set")).toHaveCount(0);
             await ui.getByRole("link", { name: "Settings" }).first().click();
             await expect(ui.getByText(project.api_token).first()).toBeVisible();
           });

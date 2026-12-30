@@ -80,6 +80,15 @@ describe("the events range of a query that uses {filters}", () => {
     expect(rangeOf("-1d", now, timezone)).toEqual({ lower, upper });
   });
 
+  it("counts hours back from now, even across a clock change", () => {
+    expect(
+      rangeOf("-24h", "2026-03-08T07:30:00.500000Z", "America/New_York"),
+    ).toEqual({
+      lower: "2026-03-07T07:30:00.500Z",
+      upper: "2026-03-08T07:30:00.500Z",
+    });
+  });
+
   it("reads every day when the range is all", () => {
     expect(rangeOf("all")).toEqual({});
   });

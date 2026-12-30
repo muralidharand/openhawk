@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { loadParser } from "../../cloud/sql/check-query.ts";
 import { rejection, sqlOf } from "../hawkql/compile/testing.ts";
 import { record } from "./hogql-values.ts";
-import { runOnStandIn, unionForSqlite } from "./query-stand-in.ts";
+import { runOnStandIn } from "./query-stand-in.ts";
 
 beforeAll(() => loadParser());
 
@@ -53,7 +53,6 @@ describe("IN with a subquery gives ClickHouse 26.9's answers", () => {
       const { rows } = yield* runOnStandIn(
         `SELECT count() FROM events WHERE ${condition}`,
         EVENTS,
-        { transform: unionForSqlite },
       );
       expect(rows).toEqual([[expected]]);
     }),

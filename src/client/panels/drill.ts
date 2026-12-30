@@ -6,8 +6,9 @@ import { EVENT_RANGES } from "@/client/lib/event-range";
 import { TOP_EVENTS } from "@/event-counts/event-counts";
 import type { PersonPropertyFilter } from "@/server/api/person-filter-schema";
 
+import { hourSpanOf } from "../../shared/dashboard-ranges.ts";
 import { fillFilters } from "./filters-placeholder.ts";
-import { templateOf } from "./templates.ts";
+import { BUCKET_START, templateOf } from "./templates.ts";
 
 export type Drill =
   | {
@@ -30,17 +31,24 @@ type TrendsSource = Extract<
 >["source"];
 
 const inLast = (dateFrom: string): string =>
-  `timestamp >= today() - interval ${dateFrom.slice(1, -1)} day and timestamp < today() + interval 1 day`;
+  dateFrom.endsWith("h")
+    ? `timestamp >= now() - interval ${dateFrom.slice(1, -1)} hour and timestamp <= now()`
+    : `timestamp >= today() - interval ${dateFrom.slice(1, -1)} day and timestamp < today() + interval 1 day`;
 
-const trendsSql = ({ series, dateRange, trendsFilter }: TrendsSource) => {
+const trendsSql = ({
+  series,
+  dateRange,
+  interval,
+  trendsFilter,
+}: TrendsSource) => {
   const [{ event }] = series;
   const rows = `from events
 where ${inLast(dateRange.date_from)}${event === null ? "" : `\n  and event = ${sqlLiteral(event)}`}`;
   if (trendsFilter.display === "ActionsLineGraph") {
-    return `select toDate(timestamp) as day, count() as events
+    return `select ${BUCKET_START[interval]} as ${interval}, count() as events
 ${rows}
-group by day
-order by day`;
+group by ${interval}
+order by ${interval}`;
   }
   return trendsFilter.display === "BoldNumber"
     ? `select count() as total\n${rows}`
@@ -85,6 +93,9 @@ const rangeOf = (dateFrom: string | null | undefined) => {
 
 const listDrill = (source: ListSource): Drill | undefined => {
   if (source.kind === "ErrorTrackingQuery") {
+    if (hourSpanOf(source.dateRange.date_from) !== undefined) {
+      return undefined;
+    }
     return {
       to: "/project/$projectId/errors",
       status: source.status ?? "all",

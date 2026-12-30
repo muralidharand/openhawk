@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 
 import { projectAtom } from "@/client/api/projects";
 import { dataOf, isUnsettled, useResult } from "@/client/api/use-result";
+import { RecordingSwitch } from "@/client/components/CaptureSettings";
 import {
   btnClass,
   PageFrame,
@@ -50,6 +51,7 @@ export const FinishSetup = ({
           </Link>
         }
       />
+      {page === "Recordings" ? <RecordingSwitch projectId={projectId} /> : null}
     </Panel>
   </PageFrame>
 );

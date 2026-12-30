@@ -11,7 +11,7 @@ import {
 } from "./compile/timezone.ts";
 import { parse } from "./parser.ts";
 
-const RELATIVE_DAYS = /^-(?<days>\d+)d$/u;
+const RELATIVE = /^-(?<count>\d+)(?<unit>[dh])$/u;
 
 export interface QueryFilters {
   readonly dateRange?: { readonly date_from?: string | null } | null;
@@ -19,50 +19,53 @@ export interface QueryFilters {
 
 const timestamp: Expr = { kind: "field", chain: ["timestamp"] };
 
+const HOUR = 3600n * MICROS.second;
+
+const dateTime = (text: string): Expr => ({
+  kind: "call",
+  name: "toDateTime",
+  args: [{ kind: "constant", value: text }],
+  distinct: false,
+});
+
 const dayStart = (zone: string, wall: bigint): Expr => {
   const midnight = parseWall(`${dayOf(wall)}T00:00:00Z`) ?? wall;
   const first = wallAt(zone, instantOfWall(zone, midnight));
-  return {
-    kind: "call",
-    name: "toDateTime",
-    args: [
-      {
-        kind: "constant",
-        value: isoMicros(first).slice(0, 19).replace("T", " "),
-      },
-    ],
-    distinct: false,
-  };
+  return dateTime(isoMicros(first).slice(0, 19).replace("T", " "));
 };
+
+const within = (from: Expr, op: "<" | "<=", until: Expr): Expr => ({
+  kind: "logical",
+  op: "and",
+  exprs: [
+    { kind: "binary", op: ">=", left: timestamp, right: from },
+    { kind: "binary", op, left: timestamp, right: until },
+  ],
+});
 
 export const filtersPlaceholder = (
   filters: QueryFilters | null | undefined,
   { now, timezone }: { readonly now: string; readonly timezone: string },
 ): Expr => {
-  const days = RELATIVE_DAYS.exec(filters?.dateRange?.date_from ?? "")
-    ?.groups?.["days"];
-  if (days === undefined) {
+  const { count, unit } =
+    RELATIVE.exec(filters?.dateRange?.date_from ?? "")?.groups ?? {};
+  if (count === undefined) {
     return { kind: "constant", value: true };
   }
-  const today = wallAt(timezone, parseWall(now) ?? 0n);
-  return {
-    kind: "logical",
-    op: "and",
-    exprs: [
-      {
-        kind: "binary",
-        op: ">=",
-        left: timestamp,
-        right: dayStart(timezone, today - BigInt(days) * MICROS.day),
-      },
-      {
-        kind: "binary",
-        op: "<",
-        left: timestamp,
-        right: dayStart(timezone, today + MICROS.day),
-      },
-    ],
-  };
+  const instant = parseWall(now) ?? 0n;
+  if (unit === "h") {
+    return within(
+      dateTime(isoMicros(instant - BigInt(count) * HOUR)),
+      "<=",
+      dateTime(isoMicros(instant)),
+    );
+  }
+  const today = wallAt(timezone, instant);
+  return within(
+    dayStart(timezone, today - BigInt(count) * MICROS.day),
+    "<",
+    dayStart(timezone, today + MICROS.day),
+  );
 };
 
 export const hasFiltersPlaceholder = (text: string): boolean => {
